@@ -9,6 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 let account = { id: 'student-demo', role: 'student' };
 let queries = 0;
 const mocks = {
+  '@/lib/attendance-audit': { vietnamDate: () => '2026-10-02' },
   'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },
   '@/components/LearningGate': { useLearningAccount: () => account },
   '@/components/ui': {

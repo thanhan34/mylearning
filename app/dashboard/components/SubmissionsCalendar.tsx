@@ -1,6 +1,7 @@
 'use client';
 
 import { format, startOfMonth, getDay, getDaysInMonth } from 'date-fns';
+import { vietnamDate } from '@/lib/attendance-audit';
 
 interface SubmissionsCalendarProps {
   selectedDate: string;
@@ -9,7 +10,7 @@ interface SubmissionsCalendarProps {
 }
 
 export default function SubmissionsCalendar({ selectedDate, submissionDates, onDateChange }: SubmissionsCalendarProps) {
-  const currentDate = new Date(selectedDate);
+  const currentDate = new Date(`${selectedDate}T00:00:00`);
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
   
@@ -27,7 +28,7 @@ export default function SubmissionsCalendar({ selectedDate, submissionDates, onD
     return formatDate(year, month, i + 1);
   });
   
-  const today = format(new Date(), 'yyyy-MM-dd');
+  const today = vietnamDate();
   
   // Day headers in Vietnamese format
   const dayHeaders = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];

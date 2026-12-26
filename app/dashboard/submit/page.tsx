@@ -12,16 +12,14 @@ import { useHomeworkDraft } from '@/lib/use-homework-draft';
 import type { HomeworkSubmission } from '../../firebase/services/types';
 import type { User } from '../../firebase/services/user';
 
-function today() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
+import { vietnamDate } from '@/lib/attendance-audit';
 
 export default function SubmitPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const draftOwner = status === 'authenticated' ? session?.user?.email?.trim().toLowerCase() || null : null;
-  const { selectedDate, text, ready: draftReady, storageError, updateDraft, clearDraft } = useHomeworkDraft(draftOwner, today());
+  const [today] = useState(() => vietnamDate());
+  const { selectedDate, text, ready: draftReady, storageError, updateDraft, clearDraft } = useHomeworkDraft(draftOwner, today);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [message, setMessage] = useState('');
@@ -31,7 +29,7 @@ export default function SubmitPage() {
     const seen = new Set<string>();
     return parsed.filter(item => {
       if (!item.type || item.error) return false;
-      const key = homeworkLinkKey(item.url);
+      const key = homeworkLinkKey(`${item.title || ''} ${item.url}`);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -46,6 +44,7 @@ export default function SubmitPage() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (savingRef.current || !draftReady || invalid || !unique.length || !session?.user?.email) return;
+    if (selectedDate !== vietnamDate()) return setMessage('Ngày nộp đã thay đổi. Hãy tải lại trang và kiểm tra bản nháp.');
     savingRef.current = true;
     setSaving(true);
     setMessage('');
@@ -61,7 +60,7 @@ export default function SubmitPage() {
       });
       const additions: HomeworkSubmission[] = [];
       unique.forEach(item => {
-        const key = homeworkLinkKey(item.url);
+        const key = homeworkLinkKey(`${item.title || ''} ${item.url}`);
         if (seen.has(key) || !item.type) return;
         seen.add(key);
         numbers[item.type] = (numbers[item.type] || 0) + 1;
@@ -84,7 +83,7 @@ export default function SubmitPage() {
       router.refresh();
     } catch (error) {
       console.error('Error saving submissions:', error);
-      setMessage('Không thể nộp bài. Nội dung đã dán được giữ lại, vui lòng thử lại.');
+      setMessage(error instanceof Error && !('code' in error) ? error.message : 'Không thể nộp bài. Nội dung đã dán được giữ lại, vui lòng thử lại.');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -103,8 +102,12 @@ export default function SubmitPage() {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
             <label htmlFor="submission-date" className="mb-2 block font-medium text-gray-700">Ngày nộp bài</label>
-            <Input id="submission-date" type="date" required value={selectedDate} disabled={saving || !draftReady}
-              onChange={event => { updateDraft({ selectedDate: event.target.value }); setMessage(''); }} />
+            <Input id="submission-date" type="date" readOnly value={selectedDate} />
+            <p className="mt-2 text-sm text-gray-600">Chỉ nộp và sửa bài trong ngày (giờ Việt Nam). Mỗi lượt làm APEUni chỉ được nộp một lần.</p>
+            {selectedDate !== today && <div className="mt-3 space-y-2">
+              <p role="alert">Bản nháp không thuộc hôm nay. Không thể nộp bù. Hãy kiểm tra lại các link trước khi nộp.</p>
+              <Button variant="secondary" onClick={() => { updateDraft({ selectedDate: today }); setMessage(''); }}>Dùng bản nháp cho hôm nay</Button>
+            </div>}
           </div>
           <div>
             <label htmlFor="homework-links" className="mb-2 block font-medium text-gray-700">Dán link bài tập</label>
@@ -148,7 +151,7 @@ export default function SubmitPage() {
           <p role="status" aria-live="polite" className="text-sm text-gray-700">{message}</p>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-gray-600">Bài nộp thêm không thay thế bài và feedback cũ.</p>
-            <Button type="submit" disabled={saving || !draftReady || invalid || !unique.length}>{saving ? 'Đang nộp...' : `Nộp ${unique.length || ''} bài`}</Button>
+            <Button type="submit" disabled={selectedDate !== today || saving || !draftReady || invalid || !unique.length}>{saving ? 'Đang nộp...' : `Nộp ${unique.length || ''} bài`}</Button>
           </div>
         </form>
       </Card>

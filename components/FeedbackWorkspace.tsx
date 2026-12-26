@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Button, Card, Input } from '@/components/ui';
+import { Button, Card, Input, Tabs } from '@/components/ui';
 import { useLearningAccount } from '@/components/LearningGate';
 import { canEditFeedback, EXERCISE_TYPES } from '@/lib/learning-access';
 import { learningApi } from '@/lib/learning-api';
@@ -177,6 +177,7 @@ function FeedbackWorkspaceContent() {
       </svg>}
     </header>
 
+    <MissingByDay />
     <section aria-label="Thống kê bài tập trong trang hiện tại">
       {teachingStaff && <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold text-gray-900">Tổng quan bài tập</h2><span className="text-xs text-gray-500">Dữ liệu trong trang hiện tại</span></div>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -219,6 +220,72 @@ function FeedbackWorkspaceContent() {
       <nav aria-label="Phân trang bài tập giáo viên" className="flex gap-3"><Button variant="secondary" disabled={loading || invalidRange || !previousCursors.length} onClick={() => { setCursor(previousCursors[previousCursors.length - 1]); setPreviousCursors(values => values.slice(0, -1)); }}>Trang trước</Button><Button variant="secondary" disabled={loading || invalidRange || !!error || !nextCursor} onClick={() => { setPreviousCursors(values => [...values, cursor]); setCursor(nextCursor); }}>Trang sau</Button></nav>
     </footer>
   </div>;
+}
+
+type RosterStudent = { id: string; name: string; email: string };
+type DailyReport = { total: number; missing: RosterStudent[]; excluded?: RosterStudent[] };
+
+function MissingByDay() {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(() => vietnamDate());
+  const [retry, setRetry] = useState(0);
+  const [report, setReport] = useState<DailyReport | null>(null);
+  const [restore, setRestore] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const rows = (restore ? report?.excluded : report?.missing) || [];
+  const action = restore ? 'Theo dõi lại' : 'Ngừng theo dõi';
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open || !date) return;
+    let active = true;
+    learningApi<DailyReport>(`missing?date=${encodeURIComponent(date)}`)
+      .then(result => { if (active) setReport(result); })
+      .catch(err => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [open, date, retry]);
+  function reset() { setReport(null); setError(''); setSelected([]); }
+  async function updateTracking() {
+    if (saving || !selected.length || !window.confirm(`${action} ${selected.length} học viên cho toàn bộ đội ngũ, áp dụng cho mọi ngày?`)) return;
+    setSaving(true);
+    try {
+      await learningApi('missing', { method: 'PATCH', body: JSON.stringify({ ids: selected, excluded: !restore }) });
+      reset(); setRetry(n => n + 1);
+    } catch (err) { setError((err as Error).message); }
+    finally { setSaving(false); }
+  }
+  return <Card className="teacher-workspace-surface">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-semibold text-gray-900">Chưa nộp bài theo ngày</h2>
+      <Button variant="secondary" disabled={saving} aria-expanded={open} onClick={() => { reset(); setRestore(false); setOpen(!open); }}>{open ? 'Thu gọn' : 'Xem danh sách'}</Button>
+    </div>
+    {open && <div className="mt-4 space-y-4">
+      <p className="text-sm text-gray-600">Theo phân công hiện tại, tính tất cả dạng bài trong ngày (giờ Việt Nam). Chỉ cần một bài có link là được tính đã nộp, không xét chỉ tiêu.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm font-medium">Ngày kiểm tra<Input type="date" disabled={saving} className="mt-2 block" max={vietnamDate()} value={date} onChange={e => { reset(); setDate(e.target.value); }} /></label>
+        <Button variant="secondary" disabled={saving || !date || (!report && !error)} onClick={() => { reset(); setRetry(n => n + 1); }}>Tải lại</Button>
+      </div>
+      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : <p role="status" className="font-medium">{!date ? 'Chọn ngày kiểm tra.' : !report ? 'Đang đối chiếu…' : !report.total ? 'Không có học viên trong phạm vi này.' : `${report.missing.length}/${report.total} học viên chưa nộp`}</p>}
+      {report?.excluded && <fieldset disabled={saving} className="min-w-0 space-y-3">
+        <Tabs label="Danh sách theo dõi" value={restore ? 'excluded' : 'missing'} items={[
+          { value: 'missing', label: `Chưa nộp (${report.missing.length})` },
+          { value: 'excluded', label: `Đã ngừng theo dõi (${report.excluded.length})` },
+        ]} onChange={value => { if ((value === 'excluded') !== restore) { setRestore(!restore); setSelected([]); setError(''); } }} />
+        {!!rows.length && <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-600">Chọn tối đa 100 học viên. Thay đổi áp dụng cho cả đội và mọi ngày, không xóa bài nộp.</p>
+          <Button disabled={!selected.length || saving} onClick={updateTracking}>{saving ? 'Đang lưu…' : `${action} (${selected.length})`}</Button>
+        </div>}
+        {restore && !rows.length && <p className="text-sm text-gray-600">Không có học viên nào đã ngừng theo dõi.</p>}
+      </fieldset>}
+      {!!rows.length && <ul className="missing-roster max-h-80 divide-y overflow-y-auto text-sm">
+        {rows.map(s => <li key={s.id}><label className="flex min-h-[44px] items-center gap-3 p-3">
+          {report?.excluded && <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50" checked={selected.includes(s.id)} disabled={saving || (selected.length >= 100 && !selected.includes(s.id))}
+            onChange={() => setSelected(ids => ids.includes(s.id) ? ids.filter(id => id !== s.id) : [...ids, s.id])} />}
+          <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-2 break-all"><span className="font-medium">{s.name}</span>{s.email !== s.name && <span className="text-gray-600">{s.email}</span>}</span>
+        </label></li>)}
+      </ul>}
+    </div>}
+  </Card>;
 }
 
 export function FeedbackEditor({ homework, submission, onSaved }: { homework: Homework; submission: HomeworkSubmission; onSaved: (saved: HomeworkSubmission) => void }) {

@@ -99,6 +99,7 @@ async function main() {
   const account = { id: 'teacher', role: 'teacher', assignedFeedbackTypes: ['Read aloud'] };
   class AccessError extends Error { constructor(message, status) { super(message); this.status = status; } }
   const route = load('app/api/learning/homework/route.ts', {
+    '@/lib/attendance-audit': { vietnamDate: () => '2026-09-27' },
     'next/server': { NextResponse: { json: body => body } },
     'firebase-admin/firestore': { Timestamp: {}, FieldPath: { documentId: () => '__name__' } },
     crypto: { randomUUID: () => 'test' },

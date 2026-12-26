@@ -18,7 +18,7 @@ function load(file) {
     '@/lib/learning-access': { EXERCISE_TYPES: ['RA'], canEditFeedback: () => true },
     '@/lib/learning-api': {},
     '@/lib/homework-links': { parseHomeworkLinks: () => [] },
-    '@/lib/attendance-audit': { vietnamDate: () => '2026-10-04' },
+    '@/lib/attendance-audit': { vietnamDate: () => '2026-10-04', staffFeedbackDefaultRange: () => ({ start: '2026-09-21', end: '2026-10-04' }) },
   };
   new Function('require', 'exports', 'module', compiled.outputText)(name => name === '@/components/ui' ? load('components/ui/index.tsx') : mocks[name] || require(name), loaded.exports, loaded);
   return loaded.exports;
@@ -29,6 +29,7 @@ for (const [role, label] of [['teacher', 'Giảng viên'], ['assistant', 'Trợ 
   const html = renderToStaticMarkup(React.createElement(Workspace));
   assert.match(html, /sm:py-6 staff-workspace/);
   assert.ok(html.includes(label));
+  assert.match(html, /Chưa nộp bài theo ngày/);
   assert.equal((html.match(/staff-workspace-stat /g) || []).length, 4);
   assert.match(html, /staff-workspace-assignment/);
   assert.match(html, /Đang tải bài tập/);
@@ -53,6 +54,7 @@ for (const role of ['admin', 'admin_support', 'student']) {
   const html = renderToStaticMarkup(React.createElement(Workspace));
   assert.doesNotMatch(html, /sm:py-6 staff-workspace/);
   assert.doesNotMatch(html, /staff-workspace-badge/);
+  assert.equal(html.includes('Chưa nộp bài theo ngày'), role !== 'student');
   assert.doesNotMatch(html, /Lọc nhanh trạng thái feedback|staff-hero-illustration/);
 }
 console.log('Staff workspace UI checks passed (roles, stats, loading, feedback status, disabled save).');

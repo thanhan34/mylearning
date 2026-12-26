@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { format } from 'date-fns';
+import { vietnamDate } from '@/lib/attendance-audit';
 import { useLearningAccount } from '@/components/LearningGate';
 import { Button, Card } from '@/components/ui';
 import { getHomeworkSubmissions } from '@/app/firebase/services/homework';
@@ -13,7 +13,12 @@ import SubmissionsList from '../components/SubmissionsList';
 
 export default function SubmissionsPage() {
   const account = useLearningAccount();
-  const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [today, setToday] = useState(() => vietnamDate());
+  const [selectedDate, setSelectedDate] = useState(today);
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(vietnamDate()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [submissionDates, setSubmissionDates] = useState<Record<string, number>>({});
   const [result, setResult] = useState<{ userId: string; date: string; submissions: HomeworkSubmission[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,11 +63,13 @@ export default function SubmissionsPage() {
             <h1 className="text-2xl sm:text-3xl font-bold text-primary">Nộp bài tập</h1>
             <p className="mt-2 text-sm text-gray-700">Chọn ngày để xem bài đã nộp và feedback. Lịch đánh dấu bài nộp trong 45 ngày gần đây.</p>
           </div>
-          <Link href="/dashboard/submit" className="ui-button shrink-0 bg-primary text-center text-white hover:bg-primary-vivid">Nộp bài mới</Link>
+          {selectedDate === today ? <Link href="/dashboard/submit" className="ui-button shrink-0 bg-primary text-center text-white hover:bg-primary-vivid">Nộp bài mới</Link>
+            : <Button variant="secondary" onClick={() => setSelectedDate(today)}>Về hôm nay</Button>}
         </header>
         <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
           <div className="max-w-full shrink-0 overflow-x-auto">
             <SubmissionsCalendar selectedDate={selectedDate} submissionDates={submissionDates} onDateChange={setSelectedDate} />
+            {selectedDate !== today && <p className="mt-3 text-sm text-gray-600">{selectedDate < today ? 'Ngày nộp đã kết thúc. Bạn chỉ có thể xem lại bài.' : 'Chưa đến ngày nộp bài.'}</p>}
           </div>
           <div className="min-w-0 flex-1">
             {error ? <div role="alert" className="space-y-3 text-gray-700">

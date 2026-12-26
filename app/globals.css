@@ -2,6 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+.missing-roster label:has(input:enabled) { cursor: pointer; }
+.missing-roster label:has(input:enabled):hover,
+.missing-roster label:has(input:checked) { background: var(--secondary-light); }
+
+.missing-roster {
+  background: var(--ui-background);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
 :root {
   --primary-color: #fc5d01;
   --primary-light: #fd7f33;

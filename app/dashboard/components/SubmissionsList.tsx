@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { HomeworkSubmission } from '@/app/firebase/services/types';
 import { getUserByEmail } from '@/app/firebase/services/user';
 import { updateStudentHomeworkLink } from '@/app/firebase/services/homework';
+import { vietnamDate } from '@/lib/attendance-audit';
 import { convertUrlsToLinks } from '@/app/utils/textFormatting';
 import { parseHomeworkLinks } from '@/lib/homework-links';
 import { Button, Card } from '@/components/ui';
@@ -61,6 +62,7 @@ export default function SubmissionsList({ selectedDate, submissions }: Submissio
   }
 
   if (!selectedDate) return null;
+  const editable = selectedDate === vietnamDate();
   const visible = localSubmissions.filter(item => item.link && item.date === selectedDate);
   if (!visible.length) return <p className="py-6 text-center text-gray-500">Không có bài tập nào cho ngày này</p>;
   const groups = visible.reduce<Record<string, HomeworkSubmission[]>>((result, item) => {
@@ -93,11 +95,11 @@ export default function SubmissionsList({ selectedDate, submissions }: Submissio
                       <span className="text-primary">Feedback: </span>
                       {submission.feedback?.trim() ? convertUrlsToLinks(submission.feedback) : 'Chưa có nhận xét'}
                     </div>
-                    <button type="button" disabled={saving} aria-label={`Edit câu ${submission.questionNumber} ${type}`}
+                    {editable && <button type="button" disabled={saving} aria-label={`Edit câu ${submission.questionNumber} ${type}`}
                       className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg px-2 text-primary transition-all hover:-translate-y-0.5 hover:bg-primary-light active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50"
-                      onClick={() => { setEditing(submission); setDraft(submission.link); setError(''); }}>Edit</button>
+                      onClick={() => { setEditing(submission); setDraft(submission.link); setError(''); }}>Sửa</button>}
                   </div>
-                  {isEditing && (
+                  {editable && isEditing && (
                     <form onSubmit={save} className="mt-4 space-y-3 rounded-lg bg-primary-light/20 p-4">
                       <label htmlFor="edit-homework-link" className="block text-sm font-medium text-gray-700">Link hoặc nội dung chia sẻ bài tập</label>
                       <textarea autoFocus id="edit-homework-link" className="ui-input w-full" rows={4} required disabled={saving}

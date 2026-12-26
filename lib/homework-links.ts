@@ -29,7 +29,10 @@ export function homeworkLinkKey(text: string): string {
     const url = new URL(clean(raw));
     const model = url.searchParams.get('model');
     const answer = url.searchParams.get('answer_id');
-    if (isApeuni(url) && model && answer) return `apeuni:${model.toLowerCase()}:${answer}`;
+    if (isApeuni(url) && answer) {
+      const type = model ? models[model.toLowerCase()] : parseHomeworkLinks(text)[0]?.type;
+      return `apeuni:${type || model}:${answer.replace(/^0+(?=\d)/, '')}`;
+    }
     url.hash = '';
     url.searchParams.sort();
     return url.href;
@@ -54,7 +57,12 @@ export function parseHomeworkLinks(text: string): ParsedHomeworkLink[] {
         continue;
       }
       const model = url.searchParams.get('model')?.toLowerCase();
-      const modelType = model ? models[model] : undefined;
+      const answers = url.searchParams.getAll('answer_id');
+      if (answers.length !== 1 || !/^[0-9]+$/.test(answers[0]) || /^0+$/.test(answers[0]) || url.searchParams.getAll('model').length > 1) {
+        results.push({ url: raw, type: null, error: 'Cần link chia sẻ APEUni có một mã lượt làm (answer_id) hợp lệ.' });
+        continue;
+      }
+      const modelType = model && Object.prototype.hasOwnProperty.call(models, model) ? models[model] : undefined;
       const matches = Array.from(context.matchAll(/\b(RA|RS|DI|RL|SWT|WE|SST|SGD|RTS)\s*(?:\(C\)\s*)?#\s*\d+/gi));
       const prefix = matches[matches.length - 1]?.[1].toUpperCase();
       const prefixType = prefix ? prefixes[prefix] : undefined;

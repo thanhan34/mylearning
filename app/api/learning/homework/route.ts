@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Timestamp, FieldPath } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
+import { vietnamDate } from '@/lib/attendance-audit';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { currentAccount, apiError, checkOrigin, AccessError } from '@/lib/server/access';
 import { canFeedback, isApproved, LearningAccount } from '@/lib/learning-access';
@@ -65,6 +66,28 @@ export async function GET(request: Request) {
   } catch (error) { return apiError(error); }
 }
 
+function requireToday(date: string) {
+  if (date !== vietnamDate()) throw new AccessError('Chỉ được nộp hoặc sửa bài trong ngày hôm nay (giờ Việt Nam).', 409);
+}
+
+// Read legacy submissions and replaced links under the same transaction as the write.
+async function checkHistory(tx: FirebaseFirestore.Transaction, uid: string, date: string, links: string[], except?: { id: string; index: number }) {
+  requireToday(date);
+  const keys = new Set(links.map(homeworkLinkKey));
+  if (keys.size !== links.length) throw new AccessError('Có link trùng trong lần nộp này.', 409);
+  const history = await tx.get(adminDb().collection('homework').where('userId', '==', uid)
+    .select('date', 'submissions', 'replacedKeys'));
+  for (const doc of history.docs) {
+    const data = doc.data();
+    const duplicate = (data.submissions || []).some((sub: HomeworkSubmission, i: number) =>
+      !(doc.id === except?.id && i === except.index) && sub?.link && keys.has(homeworkLinkKey(sub.link)));
+    if (duplicate || (data.replacedKeys || []).some((key: string) => keys.has(key))) {
+      throw new AccessError(`Bài này đã được nộp ngày ${data.date.split('-').reverse().join('/')}. Vui lòng gửi link của lượt làm mới.`, 409);
+    }
+  }
+  requireToday(date);
+}
+
 export async function POST(request: Request) {
   try {
     checkOrigin(request);
@@ -73,6 +96,7 @@ export async function POST(request: Request) {
     if (!validDate(body.date) || !Array.isArray(body.submissions) || !body.submissions.length || body.submissions.length > 200) {
       throw new AccessError('Bài nộp không hợp lệ.', 400);
     }
+    requireToday(body.date);
     // Never accept ownership, feedback or question numbering supplied by the browser.
     const incoming = body.submissions.map((sub: HomeworkSubmission) => {
       if (typeof sub.link !== 'string' || sub.link.length > 10000) throw new AccessError('Link không hợp lệ.', 400);
@@ -87,13 +111,12 @@ export async function POST(request: Request) {
       const currentActor = await tx.get(db.collection('users').doc(actor.id));
       if (!currentActor.exists || !isApproved({ ...currentActor.data(), id: actor.id } as LearningAccount)) throw new AccessError('Tài khoản chưa được duyệt.');
       const existing = await tx.get(db.collection('homework').where('userId', '==', actor.id).where('date', '==', body.date));
+      // Track the missing daily document too: two first submissions must not overwrite each other.
+      if (existing.empty && (await tx.get(ref)).exists) throw new AccessError('Bài nộp đã thay đổi. Hãy tải lại trang.', 409);
       const target = existing.docs[0]?.ref || ref;
       const submissions: HomeworkSubmission[] = existing.docs[0]?.data().submissions || [];
-      const seen = new Set(submissions.map(sub => homeworkLinkKey(sub.link)));
+      await checkHistory(tx, actor.id, body.date, incoming.map((item: {link: string}) => item.link));
       for (const item of incoming) {
-        const key = homeworkLinkKey(item.link);
-        if (seen.has(key)) continue;
-        seen.add(key);
         const questionNumber = Math.max(0, ...submissions.filter(sub => sub.type === item.type).map(sub => sub.questionNumber)) + 1;
         submissions.push({ ...item, id: randomUUID(), date: body.date, questionNumber });
       }
@@ -109,6 +132,7 @@ export async function PATCH(request: Request) {
     const actor = await currentAccount();
     const body = await request.json();
     if (!validDate(body.date) || typeof body.link !== 'string') throw new AccessError('Yêu cầu không hợp lệ.', 400);
+    requireToday(body.date);
     const parsed = parseHomeworkLinks(body.link);
     if (parsed.length !== 1 || parsed[0].error || parsed[0].type !== body.type) throw new AccessError('Link phải cùng dạng bài gốc.', 400);
     const item = parsed[0];
@@ -123,9 +147,13 @@ export async function PATCH(request: Request) {
       const submissions: HomeworkSubmission[] = doc.data().submissions || [];
       const index = submissions.findIndex(sub => body.id ? sub.id === body.id : sub.type === body.type && sub.questionNumber === body.questionNumber);
       if (index < 0 || submissions[index].link !== body.originalLink) throw new AccessError('Bài đã thay đổi. Vui lòng tải lại.', 409);
-      if (submissions.some((sub, i) => i !== index && homeworkLinkKey(sub.link) === homeworkLinkKey(link))) throw new AccessError('Link đã được nộp.', 409);
+      if (submissions[index].type !== item.type) throw new AccessError('Link phải cùng dạng bài gốc.', 400);
+      await checkHistory(tx, actor.id, body.date, [link], { id: doc.id, index });
+      const oldKey = homeworkLinkKey(submissions[index].link);
+      const replacedKeys: string[] = doc.data().replacedKeys || [];
+      if (oldKey !== homeworkLinkKey(link)) replacedKeys.push(oldKey);
       submissions[index] = { ...submissions[index], link };
-      tx.update(doc.ref, { submissions, timestamp: Timestamp.now() });
+      tx.update(doc.ref, { submissions, replacedKeys, timestamp: Timestamp.now() });
     });
     return NextResponse.json({ link });
   } catch (error) { return apiError(error); }

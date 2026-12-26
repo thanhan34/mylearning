@@ -101,7 +101,8 @@ assert.equal(mount().text, 'Keep in memory if storage is unavailable');
 
 const page = fs.readFileSync(path.join(root, 'app/dashboard/submit/page.tsx'), 'utf8');
 assert.match(page, /updateDraft\(\{ text: event.target.value \}\)/);
-assert.match(page, /updateDraft\(\{ selectedDate: event.target.value \}\)/);
+assert.match(page, /type="date" readOnly/);
+assert.match(page, /updateDraft\(\{ selectedDate: today \}\)/);
 assert.match(page, /if \(!success\) throw new Error\('Failed to save submissions'\);\s+clearDraft\(\);/);
 assert.equal((page.match(/clearDraft\(\)/g) || []).length, 1, 'Only clear after successful save, never on errors or unmount');
 assert.match(page, /session\?\.user\?\.email\?\.trim\(\).toLowerCase\(\)/);

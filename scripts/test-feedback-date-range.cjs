@@ -37,6 +37,7 @@ function query() {
   };
 }
 const mocks = {
+  '@/lib/attendance-audit': { vietnamDate: () => '2026-10-02' },
   'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
   'firebase-admin/firestore': { FieldPath: { documentId: () => 'id' } },
   '@/lib/server/firebase-admin': { adminDb: () => ({ collection: () => query() }) },

@@ -14,6 +14,8 @@ export interface LearningAccount {
   assignedFeedbackTypes?: string[];
   classId?: string;
   teacherId?: string;
+  assignedClassIds?: string[];
+  supportingTeacherId?: string;
 }
 
 export function sortPendingAccounts(accounts: LearningAccount[]): LearningAccount[] {
