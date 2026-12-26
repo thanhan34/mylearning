@@ -35,7 +35,7 @@ const write = (ref, changes) => Object.assign(data[ref.name], { [ref.id]: { ...d
 // Simulate serialized commit order, not Firestore's lock implementation.
 let queue = Promise.resolve();
 const db = { collection, getAll: (...refs) => refs.slice(0, -1), runTransaction(fn) {
-  const result = queue.then(() => fn({ get: q => q.get ? q.get() : q, getAll: (...docs) => docs, set: write, update: write }));
+  const result = queue.then(() => fn({ get: q => q.get ? q.get() : q, getAll: (...docs) => docs.filter(d => !d.fieldMask), set: write, update: write }));
   queue = result.catch(() => {});
   return result;
 } };
@@ -94,10 +94,24 @@ const edit = link => hw.PATCH({ json: () => ({ ...current(), originalLink: curre
   }
   const change = (ids, excluded) => missing.PATCH({ json: () => ({ ids, excluded }) });
   const before = structuredClone(data.homework);
-  for (const role of ['student', 'teacher', 'assistant']) {
-    actor = { role };
+  actor = { role: 'student', id: 's' };
+  assert.equal((await change(['absent'], true)).status, 403);
+  for (actor of [data.users.t, { id: 'as', role: 'assistant', assignedClassIds: ['a'], supportingTeacherId: 'u' }, { id: 'as', role: 'assistant', supportingTeacherId: 't' }]) {
+    data.users[actor.id] = actor;
+    assert.deepEqual((await report()).excluded, []);
+    assert.equal((await change(['absent', 'other'], true)).status, 403);
+    assert.deepEqual((await report()).missing.map(s => s.id), ['absent']);
+    assert.equal((await change(['absent'], true)).success, true);
+    assert.deepEqual((await report()).excluded.map(s => s.id), ['absent']);
+    assert.equal((await change(['other'], false)).status, 403);
+    assert.equal((await change(['absent'], false)).success, true);
+    assert.deepEqual((await report()).missing.map(s => s.id), ['absent']);
+    data.users[actor.id] = { ...actor, role: 'student' };
     assert.equal((await change(['absent'], true)).status, 403);
+    data.users[actor.id] = actor;
   }
+  data.users.as = { id: 'as', role: 'assistant', assignedClassIds: ['b'] };
+  assert.equal((await change(['absent'], true)).status, 403);
   actor = data.users.admin = { id: 'admin', role: 'admin' };
   assert.equal((await change(['absent', 't'], true)).status, 409);
   assert.equal((await change([], true)).status, 400);
@@ -108,7 +122,7 @@ const edit = link => hw.PATCH({ json: () => ({ ...current(), originalLink: curre
   assert.deepEqual(hidden.missing, []);
   assert.deepEqual(hidden.excluded.map(s => s.id), ['absent', 'other']);
   actor = data.users.t;
-  assert.equal((await report()).excluded, undefined);
+  assert.deepEqual((await report()).excluded.map(s => s.id), ['absent']);
   assert.equal((await report()).total, 26);
   actor = data.users.support = { id: 'support', role: 'admin_support' };
   assert.equal((await change(['absent', 'other'], false)).success, true);
